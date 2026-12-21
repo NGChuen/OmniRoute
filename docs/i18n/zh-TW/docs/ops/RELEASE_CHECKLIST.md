@@ -59,9 +59,19 @@ npm-publish 工作流程不再直接發布：它啟動打包的 tarball (`check:
 
 **Docker Hub `latest` （每個穩定的SemVer發布都需要）：** `docker-publish`工作流程必須標記**兩個都**`X.Y.Z`和，當`should-promote-latest.sh`同意時，這是最高穩定的SemVer， `:latest`與**相同的摘要**。作業完成後：Hub `latest`摘要等於新的SemVer摘要，且`last_updated`已移動。當發行說明談論僅存在於 git 上的修復時，不要將`:latest`保留在較舊的版本上。使用`:latest`編寫快速入門； GitOps應該繼續固定`X.Y.Z`。參見[Docker發布管道](../guides/DOCKER_GUIDE.md#release-channels)和#10317。
 
-**Docker Hub組織儲存庫（`cheaperinference/omniroute`）：** Docker Hub 無法在命名空間之間移動儲存庫，因此`diegosouzapw/omniroute`保留其拉取歷史記錄和每個版本，並且`docker-publish`的`mirror-org-dockerhub`作業將每個發布版本（以及升級時的`:latest` ）從`ghcr.io/cheaper-inference/omniroute`到組織儲存庫。它需要`DOCKERHUB_ORG_USERNAME` / `DOCKERHUB_ORG_TOKEN`秘密；如果沒有它們，作業將保持綠色，並顯示「Docker Hub org 鏡像已跳過」警告，並且其他註冊表正常發布。要稍後在那裡發布發布版本，請運行**操作→將Docker鏡像鏡像到Docker Hub org →運行工作流程**使用`version=X.Y.Z` （和`promote_latest`表示最高穩定版本）：它複製現有映像，無需重建。此儲存庫的Docker中心概述是手動設定的：編輯它的API拒絕組織存取權杖。
+**Docker Hub組織儲存庫（`cheaperinference/omniroute`）：** Docker Hub 無法在命名空間之間移動儲存庫，因此`diegosouzapw/omniroute`保留其拉取歷史記錄和每個版本，並且`docker-publish`的`mirror-org-dockerhub`作業將每個發布版本（以及升級時的`:latest` ）從`ghcr.io/cheaper-inference/omniroute`到組織儲存庫。它需要`DOCKERHUB_ORG_USERNAME` / `DOCKERHUB_ORG_TOKEN`秘密；如果沒有它們，作業將保持綠色，並顯示「Docker Hub org 鏡像已跳過」警告，並且其他註冊表正常發布。要稍後在那裡發布發布版本，請運行**操作→將Docker映像鏡像到Docker Hub org →運行工作流程**使用`version=X.Y.Z` （和`promote_latest`為最高穩定版本）：它複製現有映像，無需重建。此儲存庫的Docker中心概述是手動設定的：編輯它的API拒絕組織存取權杖。貼上`deploy/dockerhub/README.md`的內容，與發布工作流程發送到`diegosouzapw/omniroute`文件相同。
 
 相同的工作流程還將每個版本複製到舊版GHCR包`ghcr.io/diegosouzapw/omniroute`直到 2027 年 6 月 30 日，因此安裝仍然固定在它不斷更新；其索引帶有「移至`ghcr.io/cheaper-inference/omniroute`」的描述。它需要`GHCR_LEGACY_TOKEN`秘密（ `diegosouzapw`和`write:packages`的經典個人存取權杖）；如果沒有它，作業將跳過並顯示「Legacy GHCR 」警告。
+
+### 凍結版本的候選圖像
+
+一旦發布分支不再是預設分支，`docker-publish`就會跳過推送到該發布分支。打標籤前，手動運行**Docker候選影像**將`ref`設定為凍結發布分支或完整提交SHA。此工作流程會建立映像、冒煙測試登入和金鑰，並且預設將映像保留為 3 天的運行工件而不發布它。
+
+### DigitalOcean市場影像
+
+一旦工作流程到達預設分支， [DigitalOcean Marketplace 鏡像工作流程](../../.github/workflows/digitalocean-marketplace.yml)就可以成功執行**發佈到Docker Hub**運行以獲得穩定的標籤。僅當未設定或`off`時，儲存庫變數`DO_MARKETPLACE_AUTO`預設為手動調度。使用`build`進行快照，使用HTTPS冒煙測試或`submit`發送測試快照以供審核。自動運行跳過具有現有快照的版本。
+
+手動調度發布版本以進行重建。預設的`submit=false`建置和冒煙測試； `submit=true`也提交。兩個觸發器都需要發布標籤和`cheaperinference/omniroute:latest`的匹配摘要。請參閱[圖像套件](../../deploy/digitalocean/README.md)以了解憑證和清單驗證。
 
 ## Hotfix 快速通道（標籤 `hotfix`）
 
@@ -93,7 +103,7 @@ quality-gate、quality-extended），並保留快速且高訊號的閘門：建�
 - [ ] 此版本的所有開放Linear/issue項目均已關閉或推送至下一個里程碑
 - [ ] `release/vX.Y.0`分支上的CI綠色
 - [ ] 程式碼中沒有`TODO(release)`標記： `grep -r "TODO(release)" src/ open-sse/`
-- [ ] Docker基礎鏡像是最新的（目前是`node:24.15.0-trixie-slim`）
+- [ ] Docker `runtime-os`基礎鏡像是最新的（目前是`cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd`）
 
 ### 版本和變更日誌
 
@@ -165,7 +175,7 @@ Husky hooks 存在於`.husky/`中並在 git 操作上自動運行。
 
 ### 國際化
 
-- [ ] `npm run i18n:check`退出 0 —翻譯狀態（`.i18n-state.json`），與來源文件同步（嚴格模式下沒有漂移來源；警告模式建議對於最後一刻的文件修飾是可以接受的，但在標記之前應該為 0）
+- [ ] `npm run i18n:check`退出 0 —翻譯狀態 (`.i18n-state.json`) 與來源文件同步（嚴格模式下沒有漂移來源；警告模式建議對於最後一刻的文件修飾是可以接受的，但在標記之前應該為 0）
 - [ ] `npm run i18n:check-ui-coverage`在每個UI區域設定等於或高於 80% 覆蓋下限時退出 0 —
 - [ ] `npm run i18n:sync-ui:dry`在所有 66 個目標語言環境中報告 0 個缺失鍵（除`en`來源之外的每個語言環境）
 - [ ] 如果來源英文文件發生更改，請在標記之前執行`npm run i18n:run` （需要`.env`中的`OMNIROUTE_TRANSLATION_API_KEY` ）
@@ -178,7 +188,7 @@ Husky hooks 存在於`.husky/`中並在 git 操作上自動運行。
   - [ ] 包含在事務中的遷移
   - [ ] 編號正確（順序無間隙）
 - [ ] 全新安裝測試：刪除`~/.omniroute/omniroute.db`並執行`npm run dev`
-- [ ] 對現有安裝進行測試：備份DB、運行遷移、驗證架構
+- [ ] Test on existing install: backup DB, run migration, verify schema
 - [ ] 如果遷移重寫表，則正確處理WAL檔案（`-wal`、 `-shm`）
 
 ### 提供者目錄（Zod 驗證）
@@ -187,7 +197,7 @@ Husky hooks 存在於`.husky/`中並在 git 操作上自動運行。
   - [ ] 所有提供者都有必填欄位（`id`、 `label`、 `kind`等）
   - [ ] `freeNote`為新的免費提供者提供
   - [ ] OAuth提供者已在`src/lib/oauth/constants/oauth.ts`中註冊了`oauthConfig`
-- [ ] 如果新增了新的提供者： `open-sse/executors/`中對應的執行者
+- [ ] If new provider added: corresponding executor in `open-sse/executors/`
 - [ ] 如果非 OpenAI 格式： `open-sse/translator/`中的轉換器
 - [ ] 在`open-sse/config/providerRegistry.ts`註冊的型號
 - [ ] `tests/unit/`中的單元測試涵蓋提供者分類和路由
@@ -231,7 +241,7 @@ NOT執行`npm run build` ，然後執行一個單獨的`npm run build:cli`來部
 - [ ] `npm run build:release`成功， `dist/BUILD_SHA` == `git rev-parse --short HEAD`
 - [ ] `npm run check:pack-artifact`清潔—無`app.__qa_backup`、 `scripts/scratch`、 `package-lock.json`或其他局部殘留物
 - [ ] `dist/server.js`建構後存在
-- [ ] 可選的本地打包運行時煙霧： `npm run dev:candidate -- build`在隔離的`DATA_DIR`上啟動打包的 tarball 後的`npm run dev:candidate -- validate`並檢查`/api/health` + `/v1/models` （請參閱[貢獻黃金路徑](CONTRIBUTION_GOLDEN_PATH.md#local-candidate-loop)）
+- [ ] Optional local packaged-runtime smoke: `npm run dev:candidate -- validate` after `npm run dev:candidate -- build` boots the packed tarball on an isolated `DATA_DIR` and checks `/api/health` + `/v1/models` (see [Contribution Golden Path](CONTRIBUTION_GOLDEN_PATH.md#local-candidate-loop))
 
 ### 標記和發布
 
@@ -258,7 +268,7 @@ NOT執行`npm run build` ，然後執行一個單獨的`npm run build:cli`來部
 - [ ] 部署前確認`dist/BUILD_SHA` == `git rev-parse --short HEAD`
 - [ ] 建置必須在`node_modules`真實的地方運作（主要結帳或`npm ci`'d 工作樹— NOT符號連結工作樹）
 - [ ] 冒煙測試部署實例：
-  - 打開`/dashboard/health` →檢查版本字串是否與release匹配
+  - Open `/dashboard/health` → check version string matches release
   - 針對已知提供者執行`/v1/chat/completions`請求
   - 驗證`/api/monitoring/health`返回`CLOSED`斷路器
   - 確認MCP傳輸回應（`/mcp` HTTP、 `/mcp-sse` SSE）
@@ -276,12 +286,12 @@ NOT執行`npm run build` ，然後執行一個單獨的`npm run build:cli`來部
 
 Radar 公告是有意與`active: false`共同承諾的。激活是在以下每一項都得到證實後進行的單獨更改：
 
-- [ ] 所有堆疊的雷達PRs均已合併，釋放尖端CI為綠色
+- [ ] All stacked Radar PRs are merged and the release-tip CI is green
 - [ ] 部署並確認雷達螢幕預設可見，且來源同步保持空閒狀態，直到選擇加入
 - [ ] 在指定的 Radar 主機上煙霧`GET /planos`、 `/termos`、 `/privacidade`和`/reembolso`
 - [ ] 私人服務中的記錄運營商identity/contact/address和所有者批准的法律審查
 - [ ] 僅在測試模式下練習 Stripe Checkout 和簽署的 Webhook
-- [ ] 使用經批准的sender/domain執行一封加密交易電子郵件傳送
+- [ ] Exercise one encrypted transactional-email delivery with the approved sender/domain
 - [ ] 證明備份復原和一項受監督、預算上限的研究運行
 - [ ] 在接受捐贈證據之前批准BRL/PIX審查政策
 - [ ] 僅在前面的門之後才啟用公共結帳，然後啟動新的`news.json` ID
